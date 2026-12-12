@@ -1,4 +1,5 @@
 import {
+  resolve_deadline,
   set_trial_context,
   type StimBank,
   type TaskSettings,
@@ -27,7 +28,7 @@ interface TrialOutcome {
   draw_index: number;
   balance_before: number;
   balance_after: number;
-  advantageous_choice: boolean;
+  advantageous_choice: boolean | null;
   deck_label: string;
   feedback_type: "feedback_outcome" | "feedback_timeout";
   net_signed: string;
@@ -112,23 +113,23 @@ export function run_trial(
 ): TrialBuilder {
   const { settings, stimBank, controller, block_id, block_idx } = context;
   const conditionName = Controller.parse_condition(condition);
-  const trialId = controller.next_trial_id();
+  const trialId = trial.trial_id;
   const triggerMap = (settings.triggers ?? {}) as Record<string, unknown>;
   const deckKeys = resolveDeckKeys(settings);
   const deckLabels = resolveDeckLabels(settings);
   const decisionKeys = responseKeys(deckKeys);
-  const balanceBefore = Math.round(controller.total_money);
 
-  const fixationDuration = controller.sample_duration(settings.fixation_duration, 0.4);
+
+  const fixationDuration = settings.fixation_duration as number | number[];
   const decisionDeadline = Math.max(0.2, Number(settings.decision_deadline ?? 3.5));
   const feedbackDuration = Math.max(0.1, Number(settings.feedback_duration ?? 1.1));
-  const itiDuration = controller.sample_duration(settings.iti_duration, 0.45);
+  const itiDuration = settings.iti_duration as number | number[];
 
   const fixation = trial.unit("fixation").addStim(stimBank.get("fixation"));
   set_trial_context(fixation, {
     trial_id: trialId,
     phase: "fixation",
-    deadline_s: fixationDuration,
+    deadline_s: resolve_deadline(fixationDuration),
     valid_keys: [],
     block_id,
     condition_id: conditionName,
@@ -140,16 +141,16 @@ export function run_trial(
   });
   fixation
     .show({
-      duration: fixationDuration
+      onset_trigger: Number(triggerMap.fixation_onset), duration: fixationDuration
     })
     .to_dict();
 
   const decision = trial
     .unit("decision")
     .addStim(stimBank.get("decision_title"))
-    .addStim(
+    .addStim(() =>
       stimBank.get_and_format("balance_text", {
-        current_total: balanceBefore
+        current_total: controller.total_money
       })
     )
     .addStim(stimBank.get("deck_a_rect"))
@@ -190,7 +191,6 @@ export function run_trial(
       deck_b_key: deckKeys[DECK_B],
       deck_c_key: deckKeys[DECK_C],
       deck_d_key: deckKeys[DECK_D],
-      current_total: balanceBefore,
       block_idx
     },
     stim_id: "decision_title+balance_text+deck_rects+deck_labels+key_hint"
@@ -198,8 +198,7 @@ export function run_trial(
   decision
     .captureResponse({
       keys: decisionKeys,
-      correct_keys: decisionKeys,
-      duration: decisionDeadline,
+      onset_trigger: Number(triggerMap.decision_onset), duration: decisionDeadline,
       response_trigger: {
         [deckKeys[DECK_A]]: Number(triggerMap.choice_deck_a ?? 31),
         [deckKeys[DECK_B]]: Number(triggerMap.choice_deck_b ?? 32),
@@ -209,6 +208,7 @@ export function run_trial(
       timeout_trigger: Number(triggerMap.choice_timeout ?? 35)
     })
     .set_state({
+      current_total: () => controller.total_money,
       response_key: (snapshot: TrialSnapshot) =>
         normalizeKey(snapshot.units.decision?.response),
       timed_out: (snapshot: TrialSnapshot) => {
@@ -220,8 +220,8 @@ export function run_trial(
         return deckFromKey(key, deckKeys);
       },
       rt_s: (snapshot: TrialSnapshot) => {
-        const rt = Number(snapshot.units.decision?.rt);
-        return Number.isFinite(rt) ? rt : null;
+        const rt = snapshot.units.decision?.rt;
+        return typeof rt === "number" && Number.isFinite(rt) && rt >= 0 ? rt : null;
       }
     })
     .to_dict();
@@ -246,24 +246,25 @@ export function run_trial(
     })
     .set_state({
       outcome_payload: (snapshot: TrialSnapshot) => {
+        const balanceBefore = controller.total_money;
         const responseKey = normalizeKey(snapshot.units.decision?.response_key);
         const chosenDeck = deckFromKey(responseKey, deckKeys);
-        const rt = Number(snapshot.units.decision?.rt_s);
-        const rtS = Number.isFinite(rt) ? rt : null;
+        const rt = snapshot.units.decision?.rt_s;
+        const rtS = typeof rt === "number" ? rt : null;
         const timedOut = chosenDeck == null;
         if (timedOut) {
           return {
             chosen_deck: null,
             response_key: "",
             timed_out: true,
-            rt_s: rtS,
+            rt_s: null,
             gain: 0,
             loss: 0,
             net_outcome: 0,
             draw_index: 0,
             balance_before: balanceBefore,
             balance_after: Math.round(controller.total_money),
-            advantageous_choice: false,
+            advantageous_choice: null,
             deck_label: "",
             feedback_type: "feedback_timeout",
             net_signed: "+0"
@@ -319,7 +320,7 @@ export function run_trial(
   });
   feedback
     .show({
-      duration: feedbackDuration
+      onset_trigger: Number(triggerMap.feedback_onset), duration: feedbackDuration
     })
     .set_state({
       chosen_deck: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.chosen_deck ?? "",
@@ -332,10 +333,10 @@ export function run_trial(
       loss: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.loss ?? 0,
       net_outcome: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.net_outcome ?? 0,
       draw_index: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.draw_index ?? 0,
-      balance_before: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.balance_before ?? balanceBefore,
+      balance_before: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.balance_before ?? controller.total_money,
       balance_after: (snapshot: TrialSnapshot) =>
         Math.round(getOutcome(snapshot)?.balance_after ?? controller.total_money),
-      advantageous_choice: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.advantageous_choice ?? false
+      advantageous_choice: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.advantageous_choice ?? null
     })
     .to_dict();
 
@@ -343,7 +344,7 @@ export function run_trial(
   set_trial_context(iti, {
     trial_id: trialId,
     phase: "iti",
-    deadline_s: itiDuration,
+    deadline_s: resolve_deadline(itiDuration),
     valid_keys: [],
     block_id,
     condition_id: conditionName,
@@ -355,7 +356,7 @@ export function run_trial(
   });
   iti
     .show({
-      duration: itiDuration
+      onset_trigger: Number(triggerMap.iti_onset), duration: itiDuration
     })
     .to_dict();
 
@@ -382,10 +383,11 @@ export function run_trial(
     helpers.setTrialState("loss", loss);
     helpers.setTrialState("net_outcome", netOutcome);
     helpers.setTrialState("draw_index", outcome?.draw_index ?? 0);
-    helpers.setTrialState("balance_before", outcome?.balance_before ?? balanceBefore);
+    helpers.setTrialState("balance_before", outcome?.balance_before ?? controller.total_money);
     helpers.setTrialState("balance_after", outcome?.balance_after ?? Math.round(controller.total_money));
-    helpers.setTrialState("advantageous_choice", outcome?.advantageous_choice ?? false);
+    helpers.setTrialState("advantageous_choice", outcome?.advantageous_choice ?? null);
 
+    if (controller.block_idx !== block_idx) controller.start_block(block_idx);
     controller.record_trial({
       deck: chosenDeck,
       rt_s: rtS,
@@ -398,4 +400,3 @@ export function run_trial(
 
   return trial;
 }
-

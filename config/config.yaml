@@ -183,7 +183,7 @@ stimuli:
 
   key_hint:
     type: text
-    text: "提示：部分牌堆短期收益高但长期可能亏损"
+    text: "每轮只选一副牌，请尽量提高总分。"
     color: white
     height: 24
     pos: [0, -260]
@@ -222,7 +222,6 @@ stimuli:
 
       当前总分：{current_total} 元
       本组净变化：{block_net_signed} 元
-      优势牌（C+D）选择率：{adv_rate}
       平均反应时：{mean_rt_ms} ms
       超时次数：{timeout_count}
 
@@ -288,7 +287,6 @@ controller:
   feedback_duration: 1.1
   iti_duration: [0.3, 0.6]
   initial_money: 2000
-  random_seed: null
   enable_logging: true
   deck_profiles:
     deck_a:
@@ -303,4 +301,3 @@ controller:
     deck_d:
       gain: 50
       loss_sequence: [0, 0, 0, 0, 0, 0, 0, 0, 0, 250]
-

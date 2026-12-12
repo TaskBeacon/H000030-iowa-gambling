@@ -34,7 +34,7 @@ function buildWaitTrial(
     trial_index: meta.trial_index,
     condition: meta.condition
   });
-  trial.unit(unitLabel).addStim(...stimInputs).waitAndContinue();
+  trial.excludeFromReduced().unit(unitLabel).addStim(...stimInputs).waitAndContinue();
   return trial.build();
 }
 
@@ -43,7 +43,6 @@ export async function run(root: HTMLElement): Promise<void> {
   const settings = TaskSettings.from_dict(parsed.task_config);
   const subInfo = new SubInfo(parsed.subform_config);
   const stimBank = new StimBank(parsed.stim_config);
-  const controller = Controller.from_dict(parsed.controller_config);
 
   settings.triggers = parsed.trigger_config;
   settings.controller = parsed.controller_config;
@@ -66,6 +65,7 @@ export async function run(root: HTMLElement): Promise<void> {
     stimBank,
     buildTrials: (): CompiledTrial[] => {
       reset_trial_counter();
+      const controller = Controller.from_dict(parsed.controller_config);
       const compiledTrials: CompiledTrial[] = [];
       const totalBlocks = Math.max(1, Number(settings.total_blocks ?? 1));
       const trialPerBlock = Math.max(
@@ -94,7 +94,6 @@ export async function run(root: HTMLElement): Promise<void> {
 
       for (let blockIndex = 0; blockIndex < totalBlocks; blockIndex += 1) {
         const blockId = `block_${blockIndex}`;
-        controller.start_block(blockIndex);
 
         compiledTrials.push(
           ...count_down({
@@ -103,9 +102,9 @@ export async function run(root: HTMLElement): Promise<void> {
             trial_id_prefix: `countdown_${blockId}`,
             stim: {
               color: "white",
-              height: 3.5
+              height: 52
             }
-          })
+          }).map(t => ({ ...t, exclude_from_reduced: true }))
         );
 
         const block = new BlockUnit({
@@ -122,6 +121,10 @@ export async function run(root: HTMLElement): Promise<void> {
             trial_index: trialIndex,
             condition: String(condition)
           });
+          trial.setTrialState("subject_id", settings.subject_id);
+          trial.setTrialState("run_mode", settings.preview_mode === "demo" ? "demo" : "human");
+          trial.setTrialState("block_idx", blockIndex);
+          trial.setTrialState("schedule_seed", block.seed);
           run_trial(trial, String(condition), {
             settings,
             stimBank,
@@ -211,4 +214,3 @@ export async function main(root: HTMLElement): Promise<void> {
 }
 
 export default main;
-

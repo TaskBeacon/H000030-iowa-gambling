@@ -16,6 +16,7 @@ function asBool(value: unknown): boolean {
 }
 
 function asNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -56,32 +57,16 @@ export interface IgtSummary {
 }
 
 function summarizeRows(rows: ReducedTrialRow[], fallbackBalance: number): IgtSummary {
-  if (rows.length === 0) {
-    return {
-      adv_rate: "0.0%",
-      mean_rt_ms: "0",
-      timeout_count: 0,
-      net_sum: 0,
-      net_sum_signed: "+0",
-      balance_end: Math.round(fallbackBalance),
-      deck_a_count: 0,
-      deck_b_count: 0,
-      deck_c_count: 0,
-      deck_d_count: 0,
-      total_trials: 0
-    };
-  }
-
   const timeoutCount = rows.filter((row) => asBool(row.timed_out)).length;
   const responded = rows.filter((row) => !asBool(row.timed_out));
   const advantageousCount = responded.filter((row) => asBool(row.advantageous_choice)).length;
   const advRate =
-    responded.length > 0 ? formatPercent(advantageousCount / responded.length) : "0.0%";
+    responded.length > 0 ? formatPercent(advantageousCount / responded.length) : "—";
 
   const rtValues = responded
     .map((row) => asNumber(row.rt_s ?? row.decision_rt_s))
     .filter((value): value is number => value != null);
-  const meanRtMs = Math.round(mean(rtValues) * 1000).toString();
+  const meanRtMs = rtValues.length ? Math.round(mean(rtValues) * 1000).toString() : "—";
 
   const netSum = rows.reduce((sum, row) => sum + asInt(row.net_outcome, 0), 0);
 
@@ -126,4 +111,3 @@ export function summarizeBlock(
 export function summarizeOverall(rows: ReducedTrialRow[], fallbackBalance: number): IgtSummary {
   return summarizeRows(rows, fallbackBalance);
 }
-

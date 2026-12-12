@@ -11,18 +11,8 @@ The stage order, deck outcome schedules, timeout behavior, and summary metrics a
 - `src/run_trial.ts`: trial logic
 - `src/utils.ts`: block/overall summary helpers
 
-## Run
+## Data and playback
 
-From `e:\xhmhc\TaskBeacon\psyflow-web`:
+Run with the shared psyflow-web runner and select `?task=H000030-iowa-gambling`. Demo rows carry `run_mode=demo`. The reduced export contains 100 decisions over two blocks, with the PsyFlow trial ID and subject ID. The display reads the current balance at each decision. Each deck advances independently across the break, cycling every ten draws. With the supplied profiles the ten-draw net totals are −250, −250, +250 and +250.
 
-```powershell
-npm install
-npm run dev
-```
-
-Open:
-
-```text
-http://127.0.0.1:4173/?task=H000030-iowa-gambling
-```
-
+Timeouts leave the balance and all deck indices unchanged. They have no response, RT, or advantageous-choice classification. Only valid choices enter the advantageous rate. Deck quality is withheld until the final summary. Browser markers are software events.
